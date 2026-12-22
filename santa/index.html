@@ -212,6 +212,9 @@ const form = (fn, ...kids) => h("form", { novalidate: true, onsubmit: e => { e.p
 const submit = t => h("button", { class: "main", type: "submit" }, t);
 
 let gid = (location.hash.match(/g=([a-z0-9]{8,})/) || [])[1];
+// La parte per chi organizza compare solo con il link speciale (…&admin): gli altri non la vedono.
+const ADMIN_LINK = () => /&admin\b/.test(location.hash);
+const shareLink = () => location.href.replace(/&admin\b/, "");
 let store, game, sel = null, me = null, admin = false, broken = false, lastTag = "";
 const memKey = () => "santa-me:" + gid;
 
@@ -253,7 +256,7 @@ function create() {
       const d = { title: val("title") || "Secret Santa", date: val("date"), phase: "setup", round: 0, players: {}, admin: await lock(await keyOf(pin, salt), salt, "ok") };
       store = await openStore(id); await store.create(d);
       gid = id; admin = true; sessionStorage.setItem("santa-admin:" + gid, "1");
-      history.replaceState(null, "", "#g=" + gid); start();
+      history.replaceState(null, "", "#g=" + gid + "&admin"); start();
     }, field("title", "Nome", { placeholder: "Secret Santa", maxlength: 50 }), field("date", "Data della cena", { type: "date" }),
       pinField("apin", "PIN organizzatore", "Da 4 a 8 cifre. Ti serve per gestire l'estrazione: non perderlo."), submit("Crea")))];
 }
@@ -334,12 +337,13 @@ function mine() {
   return [h("div", { class: "tag" }, h("p", {}, game.players[me.id].name + ", fai il regalo a"), h("p", { class: "target" }, game.players[me.target].name), h("p", {}, "Non dirlo a nessuno")), logout()];
 }
 function adminBox() {
+  if (!ADMIN_LINK()) return null;
   if (!admin) return h("section", {}, h("details", {}, h("summary", {}, "Area organizzatore"), form(async () => {
     await unlock(val("adm"), game.admin); admin = true; sessionStorage.setItem("santa-admin:" + gid, "1");
   }, pinField("adm", "PIN organizzatore"), submit("Entra"))));
   if (game.phase === "setup") return null;
-  return h("section", {}, h("h2", {}, "Area organizzatore"), h("p", {}, "Manda questo link a tutti:"), h("p", { class: "small", style: "overflow-wrap:anywhere" }, location.href),
-    btn("Copia il link", async () => { try { await navigator.clipboard.writeText(location.href); say("Link copiato."); } catch { throw new Oops("Copialo a mano dal testo qui sopra."); } }),
+  return h("section", {}, h("h2", {}, "Area organizzatore"), h("p", {}, "Manda questo link a tutti:"), h("p", { class: "small", style: "overflow-wrap:anywhere" }, shareLink()),
+    btn("Copia il link", async () => { try { await navigator.clipboard.writeText(shareLink()); say("Link copiato."); } catch { throw new Oops("Copialo a mano dal testo qui sopra."); } }),
     h("h3", {}, "Aggiungi qualcuno"), h("p", { class: "soft small" }, "Chi organizza non vede chi ha pescato chi: può solo aggiungere persone."), addForm(),
     h("div", {}, btn2("Ricomincia l'estrazione da capo", () => store.change(d => { d.phase = "setup"; d.round = (d.round || 0) + 1; d.taken = []; for (const p of Object.values(d.players)) { p.box = null; p.esc = null; } }), "ghost")));
 }
