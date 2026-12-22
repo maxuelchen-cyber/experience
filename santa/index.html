@@ -150,7 +150,7 @@ const okMail = m => { m = m.trim().toLowerCase(); if (m.length > 120 || !/^[^\s@
 const okPin = p => { if (!/^\d{4,8}$/.test(p)) throw new Oops("Il PIN deve avere da 4 a 8 cifre."); return p; };
 
 /* ---------- estrazione ---------- */
-const allowed = (d, a, b) => a !== b && d.players[a]?.pair !== b; // casuale, ma non se stessi né il proprio partner
+const allowed = (d, a, b) => a !== b && d.players[a]?.pair !== b && !(d.players[a]?.avoid || []).includes(b) && !(d.players[b]?.avoid || []).includes(a); // casuale, ma non se stessi né il proprio partner
 // Esiste un modo di completare gli abbinamenti rimasti?
 function feasible(d, givers, targets) {
   const owner = {};
