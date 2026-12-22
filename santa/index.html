@@ -22,7 +22,7 @@ p{margin:0 0 12px}
 section{background:var(--card);border-radius:var(--r);padding:20px;margin-top:18px}
 .rules{margin:16px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .rules li{display:flex;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}
-.rules b{flex:0 0 74px;font-weight:700}
+.rules b{flex:0 0 66px;font-weight:700}
 label{display:block;font-weight:600;margin:14px 0 5px}
 input,select{width:100%;font:inherit;color:inherit;padding:12px 13px;border:1.5px solid #8ea197;border-radius:10px;background:#fff;min-height:48px}
 button{font:inherit;font-weight:700;cursor:pointer;min-height:48px;padding:11px 18px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
@@ -51,10 +51,24 @@ button:disabled{opacity:.55;cursor:default}
 @media (prefers-reduced-motion:reduce){.tag.new{animation:none}}
 .msg{border-radius:10px;padding:11px 14px;margin:14px 0 0;background:var(--greentint);color:var(--green);font-weight:600}
 .msg.err{background:var(--redtint);color:var(--red)}
+/* festa: neve, alberi e regali che scendono dietro la pagina */
+body{background:radial-gradient(1200px 500px at 50% -120px,#dce9df 0%,var(--bg) 60%) fixed}
+main,#demo{position:relative;z-index:1}
+#festa{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+#festa i{position:absolute;top:-12vh;font-style:normal;line-height:1;user-select:none;will-change:transform;animation:cade linear infinite}
+#festa i.fiocco{color:#8fb3a2;text-shadow:0 0 6px #fff}
+@keyframes cade{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(var(--dx),55vh,0) rotate(var(--r))}100%{transform:translate3d(0,115vh,0) rotate(calc(var(--r)*2))}}
+.deco{display:inline-block;animation:dondola 2.6s ease-in-out infinite;transform-origin:50% 90%}
+.deco.dx{animation-delay:-1.3s}
+@keyframes dondola{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) translateY(-3px)}}
+.rules .ico{flex:0 0 auto;font-size:1.25rem;line-height:1.3}
+.ghirlanda{font-size:1.15rem;letter-spacing:.35em;margin:2px 0 12px;white-space:nowrap;overflow:hidden}
+@media (prefers-reduced-motion:reduce){#festa{display:none}.deco{animation:none}}
 .demo{background:#fbeccb;color:#5d4204;padding:9px 18px;text-align:center;font-size:.92rem;font-weight:600}
 </style>
 </head>
 <body>
+<div id="festa" aria-hidden="true"></div>
 <div id="demo"></div>
 <main id="app"><p class="soft">Carico…</p></main>
 <script>if (location.protocol === "http:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
@@ -225,14 +239,15 @@ function view() {
 }
 
 const rulesList = () => h("ul", { class: "rules" },
-  h("li", {}, h("b", {}, "Budget"), h("span", {}, `Massimo ${eur(BUDGET)}. Tieni la prova d'acquisto.`)),
-  h("li", {}, h("b", {}, "Voto"), h("span", {}, "Alla cena votiamo tutti insieme il regalo più bello.")),
-  h("li", {}, h("b", {}, "Premio"), h("span", {}, "Chi vince non paga la cena: la offrono gli altri.")));
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎁"), h("b", {}, "Budget"), h("span", {}, `Massimo ${eur(BUDGET)}. Tieni la prova d'acquisto.`)),
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎄"), h("b", {}, "Voto"), h("span", {}, "Alla cena votiamo tutti insieme il regalo più bello.")),
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🌟"), h("b", {}, "Premio"), h("span", {}, "Chi vince non paga la cena: la offrono gli altri.")));
 const fmtDate = s => s ? new Date(s + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : "";
-const head = () => [h("h1", {}, game.title), game.date && h("p", { class: "soft" }, "Cena e scambio dei regali: " + fmtDate(game.date)), rulesList()];
+const title = t => [h("h1", {}, h("span", { class: "deco", "aria-hidden": "true" }, "🎄"), " ", t, " ", h("span", { class: "deco dx", "aria-hidden": "true" }, "🎁")), h("p", { class: "ghirlanda", "aria-hidden": "true" }, "✨🎄🎁⭐🎄🎁✨")];
+const head = () => [...title(game.title), game.date && h("p", { class: "soft" }, "Cena e scambio dei regali: " + fmtDate(game.date)), rulesList()];
 
 function create() {
-  return [h("h1", {}, "Secret Santa"), h("p", {}, "Crea l'estrazione, aggiungi i nomi e manda il link agli altri."), rulesList(), noteBox(),
+  return [...title("Secret Santa"), h("p", {}, "Crea l'estrazione, aggiungi i nomi e manda il link agli altri."), rulesList(), noteBox(),
     h("section", {}, h("h2", {}, "Nuova estrazione"), form(async () => {
       const pin = okPin(val("apin")), id = rid(), salt = newSalt();
       const d = { title: val("title") || "Secret Santa", date: val("date"), phase: "setup", round: 0, players: {}, admin: await lock(await keyOf(pin, salt), salt, "ok") };
@@ -328,6 +343,21 @@ function adminBox() {
     h("h3", {}, "Aggiungi qualcuno"), h("p", { class: "soft small" }, "Chi organizza non vede chi ha pescato chi: può solo aggiungere persone."), addForm(),
     h("div", {}, btn2("Ricomincia l'estrazione da capo", () => store.change(d => { d.phase = "setup"; d.round = (d.round || 0) + 1; d.taken = []; for (const p of Object.values(d.players)) { p.box = null; p.esc = null; } }), "ghost")));
 }
+
+function festa() {
+  const box = document.getElementById("festa");
+  if (!box || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const n = innerWidth < 600 ? 22 : 36, extra = ["🎄", "🎁", "⭐", "🎄", "🎁", "❄️"];
+  for (let k = 0; k < n; k++) {
+    const i = document.createElement("i"), big = k % 4 === 0;
+    i.textContent = big ? extra[k / 4 % extra.length | 0] : "❄";
+    if (!big) i.className = "fiocco";
+    const size = big ? 18 + Math.random() * 12 : 8 + Math.random() * 12;
+    i.style.cssText = `left:${Math.random() * 100}%;font-size:${size}px;opacity:${big ? .55 : .45 + Math.random() * .4};animation-duration:${(big ? 14 : 9) + Math.random() * 10}s;animation-delay:${-Math.random() * 20}s;--dx:${(Math.random() * 60 - 30).toFixed(0)}px;--r:${(Math.random() * 120 - 60).toFixed(0)}deg`;
+    box.append(i);
+  }
+}
+festa();
 
 async function start() {
   try {
