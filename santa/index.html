@@ -376,7 +376,7 @@ async function start() {
       game = d;
       // un aggiornamento arrivato in ritardo può non contenere ancora la mia estrazione: esco solo se è stata azzerata o rifatta
       const mine = d?.players[me?.id]?.box;
-      if (d && me && (d.phase === "setup" || (mine && mine.data !== me.data))) { me = null; localStorage.removeItem(memKey()); }
+      if (d && me && (d.phase === "setup" || (mine && mine.data !== me.data) || !d.players[me.id] || (me.target && !d.players[me.target]))) { me = null; localStorage.removeItem(memKey()); }
       if (d && first) { first = false; const m = JSON.parse(localStorage.getItem(memKey()) || "null"); if (m && d.players[m.id]?.box) await enter(m.id, m.pin).catch(() => localStorage.removeItem(memKey())); }
       render();
     }, e => { console.error(e); broken = true; render(); });
