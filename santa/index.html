@@ -57,6 +57,7 @@ button:disabled{opacity:.55;cursor:default}
 <body>
 <div id="demo"></div>
 <main id="app"><p class="soft">Carico…</p></main>
+<script>if (location.protocol === "http:" && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) location.replace("https:" + location.href.slice(5));</script>
 <script type="module">
 /* ============ CONFIGURAZIONE ============
    1. Firebase: incolla qui l'oggetto firebaseConfig del progetto.
