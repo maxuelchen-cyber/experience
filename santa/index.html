@@ -61,7 +61,7 @@ button:disabled{opacity:.55;cursor:default}
 /* ============ CONFIGURAZIONE ============
    1. Firebase: incolla qui l'oggetto firebaseConfig del progetto.
       Finché è vuoto la pagina gira in modalità prova, solo su questo dispositivo.
-   2. EmailJS (invio email): service, template e chiave pubblica.
+   2. MAIL_URL: la web app Apps Script che manda le email dal Gmail di chi organizza.
    Le regole Firestore da incollare sono in firestore.rules            */
 // Questa chiave è pubblica per natura: l'accesso ai dati lo regolano le regole Firestore.
 const FIREBASE = {
@@ -71,12 +71,12 @@ const FIREBASE = {
   messagingSenderId: "300908940146",
   appId: "1:300908940146:web:099da54d946b76d6f9ebeb"
 };
-const EMAILJS = { service: "", template: "", key: "" };
+const MAIL_URL = "https://script.google.com/macros/s/AKfycbzWL09dsgccVTK5W30pp2Ep5eSt-NQmJaVFAwA1h5F6Vxt0u8NkFtkQdJ97XwaiG48/exec"; // indirizzo della web app Apps Script "Secret Santa email"
 const BUDGET = 50;
 /* ======================================== */
 
 const $ = document.getElementById("app");
-const MAIL_ON = !!(EMAILJS.service && EMAILJS.template && EMAILJS.key);
+const MAIL_ON = !!MAIL_URL;
 const eur = n => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 const rid = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const pick = a => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
@@ -121,10 +121,11 @@ async function lock(key, salt, text) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   return { salt, iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text))) };
 }
-async function unlock(pin, box) {
+async function unlock(pin, box, wrong = "PIN sbagliato. Riprova.") {
   try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb(box.iv) }, await keyOf(pin, box.salt), unb(box.data))); }
-  catch { throw new Oops("PIN sbagliato. Riprova."); }
+  catch { throw new Oops(wrong); }
 }
+const okMail = m => { m = m.trim().toLowerCase(); if (m.length > 120 || !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/.test(m)) throw new Oops("Controlla l'indirizzo email."); return m; };
 const okPin = p => { if (!/^\d{4,8}$/.test(p)) throw new Oops("Il PIN deve avere da 4 a 8 cifre."); return p; };
 
 /* ---------- estrazione ---------- */
@@ -254,7 +255,7 @@ function setup() {
 }
 
 async function enter(id, pin, remember = true) {
-  const target = await unlock(pin, game.players[id].box);
+  const target = await unlock(pin, game.players[id].box, "Questa email non è quella usata per estrarre.");
   me = { id, target, data: game.players[id].box.data }; sel = null;
   if (remember) localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
 }
@@ -264,10 +265,9 @@ function who(title) {
     return h("button", { type: "button", onclick: () => { sel = i; note = null; render(); } }, p.name, h("small", {}, p.box ? "ha già estratto" : "deve estrarre"));
   })));
   const p = game.players[sel], back = btn("Non sono " + p.name, () => { sel = null; }, "ghost");
-  if (p.box) return h("section", {}, h("h2", {}, "Ciao " + p.name), form(() => enter(sel, val("pin")), pinField("pin", "Il tuo PIN"), submit("Entra")), back);
+  if (p.box) return h("section", {}, h("h2", {}, "Ciao " + p.name), form(() => enter(sel, okMail(val("mail"))), field("mail", "La tua email", { type: "email", autocomplete: "email" }, "Quella che hai usato per estrarre."), submit("Rivedi il mio nome")), back);
   return h("section", {}, h("h2", {}, "Ciao " + p.name), form(async () => {
-    const id = sel, pin = okPin(val("pin")), mail = val("mail");
-    if (mail ? !/^\S+@\S+\.\S+$/.test(mail) : MAIL_ON) throw new Oops("Controlla l'indirizzo email.");
+    const id = sel, mail = okMail(val("mail")), pin = mail;
     const salt = newSalt(), key = await keyOf(pin, salt); let target, box;
     await store.change(async d => {
       if (d.phase !== "draw") throw new Oops("L'estrazione è chiusa.");
@@ -279,12 +279,10 @@ function who(title) {
     localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
     me = { id, target, data: box.data }; sel = null;
     if (MAIL_ON) {
-      const r = await fetch("https://api.emailjs.com/api/v1.0/email/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service_id: EMAILJS.service, template_id: EMAILJS.template, user_id: EMAILJS.key,
-        template_params: { to_email: mail, to_name: game.players[id].name, target: game.players[target].name, budget: eur(BUDGET), date: fmtDate(game.date), link: location.href, title: game.title } }) }).catch(() => null);
-      r?.ok ? say("Ti abbiamo mandato il nome a " + mail) : say("Estrazione salvata, ma l'email non è partita. Segnati il nome.", true);
+      const r = await fetch(MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ gid, pid: id, email: mail, target: game.players[target].name }) }).then(x => x.json()).catch(() => null);
+      r?.ok ? say("Ti abbiamo mandato il nome a " + mail + ". Controlla anche nello spam.") : say("Estrazione salvata, ma l'email non è partita. Segnati il nome: lo rivedi qui con la tua email.", true);
     }
-  }, MAIL_ON && field("mail", "La tua email", { type: "email", autocomplete: "email" }, "Ti mandiamo il nome estratto. Non la conserviamo."),
-     pinField("pin", "Scegli un PIN", "Da 4 a 8 cifre. Ti serve per rivedere il nome: nessuno può recuperarlo."), submit("Estrai")), back);
+  }, field("mail", "La tua email", { type: "email", autocomplete: "email" }, MAIL_ON ? "Ti mandiamo lì il nome estratto. Con la stessa email lo rivedi anche qui." : "Con la stessa email rivedi il nome estratto quando vuoi."), submit("Estrai")), back);
 }
 
 function draw() {
