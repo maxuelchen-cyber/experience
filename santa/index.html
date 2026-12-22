@@ -20,6 +20,7 @@ p{margin:0 0 12px}
 .soft{color:var(--soft)}
 .small{font-size:.92rem}
 section{background:var(--card);border-radius:var(--r);padding:20px;margin-top:18px}
+.rivedi{margin-top:18px}.rivedi summary{cursor:pointer;color:var(--soft,#666);font-size:.95rem;padding:6px 0}.rivedi .names{margin-top:10px}
 .rules{margin:16px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
 .rules li{display:flex;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}
 .rules b{flex:0 0 66px;font-weight:700}
@@ -296,10 +297,13 @@ async function enter(id, pin, remember = true) {
   if (remember) localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
 }
 function who(title) {
-  if (!sel) return h("section", {}, h("h2", {}, title), h("div", { class: "names" }, ids(game).map(i => {
-    const p = game.players[i];
-    return h("button", { type: "button", onclick: () => { sel = i; note = null; render(); } }, p.name, h("small", {}, p.box ? "ha già estratto" : "deve estrarre"));
-  })));
+  if (!sel) {
+    const pick = i => h("button", { type: "button", onclick: () => { sel = i; note = null; render(); } }, game.players[i].name);
+    const todo = ids(game).filter(i => !game.players[i].box), done = ids(game).filter(i => game.players[i].box);
+    return h("section", {}, h("h2", {}, title),
+      todo.length ? h("div", { class: "names" }, todo.map(pick)) : h("p", {}, "Hanno estratto tutti."),
+      done.length ? h("details", { class: "rivedi" }, h("summary", {}, "Hai già estratto? Rivedi il tuo nome"), h("div", { class: "names" }, done.map(pick))) : null);
+  }
   const p = game.players[sel], back = btn("Non sono " + p.name, () => { sel = null; }, "ghost");
   if (p.box) return h("section", {}, h("h2", {}, "Ciao " + p.name), form(() => enter(sel, okMail(val("mail"))), field("mail", "La tua email", { type: "email", autocomplete: "email" }, "Quella che hai usato per estrarre."), submit("Rivedi il mio nome")), back);
   return h("section", {}, h("h2", {}, "Ciao " + p.name), form(async () => {
