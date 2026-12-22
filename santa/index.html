@@ -242,9 +242,9 @@ function view() {
 }
 
 const rulesList = () => h("ul", { class: "rules" },
-  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎁"), h("b", {}, "Budget"), h("span", {}, `Massimo ${eur(BUDGET)}. Tieni la prova d'acquisto.`)),
-  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎄"), h("b", {}, "Voto"), h("span", {}, "Alla cena votiamo tutti insieme il regalo più bello.")),
-  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🌟"), h("b", {}, "Premio"), h("span", {}, "Chi vince non paga la cena: la offrono gli altri.")));
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎁"), h("b", {}, "Budget"), h("span", {}, `Spesa massima ${eur(BUDGET)} (conserva la prova d'acquisto).`)),
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🎄"), h("b", {}, "Voto"), h("span", {}, "Alla cena votiamo tutti insieme il regalo più bello. Il regalo deve rientrare nel budget: chi lo supera è squalificato a priori.")),
+  h("li", {}, h("span", { class: "ico", "aria-hidden": "true" }, "🌟"), h("b", {}, "Premio"), h("span", {}, "Al vincitore sarà offerta la cena.")));
 const fmtDate = s => s ? new Date(s + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : "";
 const title = t => [h("h1", {}, h("span", { class: "deco", "aria-hidden": "true" }, "🎄"), " ", t, " ", h("span", { class: "deco dx", "aria-hidden": "true" }, "🎁")), h("p", { class: "ghirlanda", "aria-hidden": "true" }, "✨🎄🎁⭐🎄🎁✨")];
 const head = () => [...title(game.title), game.date && h("p", { class: "soft" }, "Cena e scambio dei regali: " + fmtDate(game.date)), rulesList()];
