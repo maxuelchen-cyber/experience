@@ -78,6 +78,12 @@ const BUDGET = 50;
 
 const $ = document.getElementById("app");
 const MAIL_ON = !!MAIL_URL;
+// Registro sigillato degli abbinamenti: si apre solo con la chiave privata che resta sul Mac di chi ha creato la pagina.
+const SEAL_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7QqPqZKLTZpHnTmxCivKtb5mQruTduSYe4u9AMztY+4UFEujOPorAkk7e7yiT6aHphOL6HxhzPO2YvwwrLh3u2D/ZuThS/H4MR7YoUJxWz5iNxEV7+ozRlavhT3EZO9ZS9lfVvB2nn/a62QjcwSjiezsfRLrKWjHZDdSGodE7LGgoBOtWTTEtlBPKR6EDiQQnAUv0jcbpUEVP0mBFXw8fAa4zqG3ILmtd2JfcUdBxs2Uaw9VXaC54qt7USzgK1Q5vj22L+ru+jk0en0bajnZjcO/GYtqkBWztUEhIBrNzNRIz2JARF5uZC7GtZn4VBAL1bvBe1FNKIJg6DjMi1wkEQIDAQAB";
+async function sealed(text) {
+  const k = await crypto.subtle.importKey("spki", unb(SEAL_KEY), { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  return b64(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, k, new TextEncoder().encode(text)));
+}
 const eur = n => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
 const rid = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 const pick = a => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
@@ -144,7 +150,8 @@ function feasible(d, givers, targets) {
 }
 const ids = d => Object.keys(d.players).sort((a, b) => d.players[a].name.localeCompare(d.players[b].name, "it"));
 function drawFor(d, me) {
-  const free = ids(d).filter(i => !d.taken.includes(i));
+  const taken = d.taken || [];
+  const free = ids(d).filter(i => !taken.includes(i));
   const others = ids(d).filter(i => i !== me && !d.players[i].box);
   const options = free.filter(t => allowed(d, me, t) && feasible(d, others, free.filter(x => x !== t)));
   if (!options.length) throw new Oops("Estrazione bloccata: avvisa chi organizza.");
@@ -228,7 +235,7 @@ function create() {
   return [h("h1", {}, "Secret Santa"), h("p", {}, "Crea l'estrazione, aggiungi i nomi e manda il link agli altri."), rulesList(), noteBox(),
     h("section", {}, h("h2", {}, "Nuova estrazione"), form(async () => {
       const pin = okPin(val("apin")), id = rid(), salt = newSalt();
-      const d = { title: val("title") || "Secret Santa", date: val("date"), phase: "setup", players: {}, taken: [], admin: await lock(await keyOf(pin, salt), salt, "ok") };
+      const d = { title: val("title") || "Secret Santa", date: val("date"), phase: "setup", round: 0, players: {}, admin: await lock(await keyOf(pin, salt), salt, "ok") };
       store = await openStore(id); await store.create(d);
       gid = id; admin = true; sessionStorage.setItem("santa-admin:" + gid, "1");
       history.replaceState(null, "", "#g=" + gid); start();
@@ -239,20 +246,25 @@ function create() {
 function setup() {
   if (!admin) return h("section", {}, h("h2", {}, "Ci siamo quasi"), h("p", {}, "Chi organizza sta aggiungendo i nomi. Torna tra poco."));
   const list = ids(game), name = i => game.players[i].name;
-  return [h("section", {}, h("h2", {}, "Chi partecipa"), form(async () => {
-      const names = val("newname").split(/[,;\n]/).map(s => s.trim().slice(0, 40)).filter(Boolean);
-      if (!names.length) throw new Oops("Scrivi un nome.");
-      await store.change(d => { for (const n of names) {
-        if (Object.values(d.players).some(p => p.name.toLowerCase() === n.toLowerCase())) throw new Oops(`"${n}" c'è già. Aggiungi l'iniziale del cognome.`);
-        d.players[rid(8)] = { name: n, box: null };
-      } });
-      document.getElementById("newname").value = "";
-    }, h("label", { for: "newname" }, "Nome"), h("div", { class: "row" }, h("input", { id: "newname", autocomplete: "off" }), h("button", { type: "submit" }, "Aggiungi")), h("p", { class: "soft small", style: "margin:5px 0 0" }, "Puoi scriverne più di uno, separati da virgole. Aggiungi anche te.")),
+  return [h("section", {}, h("h2", {}, "Chi partecipa"), addForm(),
     h("ul", { class: "list" }, list.map(i => h("li", {}, name(i), btn("Togli", () => store.change(d => { delete d.players[i]; })))))),
     btn("Apri l'estrazione", () => store.change(d => {
       if (ids(d).length < 3) throw new Oops("Servono almeno 3 persone.");
       d.phase = "draw";
     }), "main")];
+}
+function addForm() {
+  return form(async () => {
+      const names = val("newname").split(/[,;\n]/).map(s => s.trim().slice(0, 40)).filter(Boolean);
+      if (!names.length) throw new Oops("Scrivi un nome.");
+      await store.change(d => {
+        if (d.phase === "draw" && ids(d).every(i => d.players[i].box)) throw new Oops("Hanno già estratto tutti: non si può più aggiungere nessuno.");
+        for (const n of names) {
+        if (Object.values(d.players).some(p => p.name.toLowerCase() === n.toLowerCase())) throw new Oops(`"${n}" c'è già. Aggiungi l'iniziale del cognome.`);
+        d.players[rid(8)] = { name: n, box: null };
+      } });
+      document.getElementById("newname").value = "";
+    }, h("label", { for: "newname" }, "Nome"), h("div", { class: "row" }, h("input", { id: "newname", autocomplete: "off" }), h("button", { type: "submit" }, "Aggiungi")), h("p", { class: "soft small", style: "margin:5px 0 0" }, "Puoi scriverne più di uno, separati da virgole. Aggiungi anche te."));
 }
 
 async function enter(id, pin, remember = true) {
@@ -269,20 +281,25 @@ function who(title) {
   if (p.box) return h("section", {}, h("h2", {}, "Ciao " + p.name), form(() => enter(sel, okMail(val("mail"))), field("mail", "La tua email", { type: "email", autocomplete: "email" }, "Quella che hai usato per estrarre."), submit("Rivedi il mio nome")), back);
   return h("section", {}, h("h2", {}, "Ciao " + p.name), form(async () => {
     const id = sel, mail = okMail(val("mail")), pin = mail;
-    const salt = newSalt(), key = await keyOf(pin, salt); let target, box;
+    const salt = newSalt(), key = await keyOf(pin, salt); let target, box, mailed = false;
+    if (MAIL_ON) {
+      // Il nome lo sceglie il programma delle email: così nel database non resta chi ha pescato chi.
+      const r = await fetch(MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ gid, pid: id, email: mail }) }).then(x => x.json()).catch(() => null);
+      if (!r) throw new Oops("Non riuscito. Controlla la connessione e riprova.");
+      if (!r.ok) throw new Oops(r.error);
+      target = r.target; mailed = r.mailed;
+    }
+    const esc = MAIL_ON ? await sealed(id + ">" + target) : null;
     await store.change(async d => {
       if (d.phase !== "draw") throw new Oops("L'estrazione è chiusa.");
       if (d.players[id].box) throw new Oops(d.players[id].name + " ha già estratto.");
-      target = drawFor(d, id);
+      if (!MAIL_ON) { target = drawFor(d, id); d.taken = [...(d.taken || []), target]; }
       d.players[id].box = box = await lock(key, salt, target);
-      d.taken = [...d.taken, target].sort();
+      d.players[id].esc = esc;
     });
     localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
     me = { id, target, data: box.data }; sel = null;
-    if (MAIL_ON) {
-      const r = await fetch(MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ gid, pid: id, email: mail, target: game.players[target].name }) }).then(x => x.json()).catch(() => null);
-      r?.ok ? say("Ti abbiamo mandato il nome a " + mail + ". Controlla anche nello spam.") : say("Estrazione salvata, ma l'email non è partita. Segnati il nome: lo rivedi qui con la tua email.", true);
-    }
+    if (MAIL_ON) mailed ? say("Ti abbiamo mandato il nome a " + mail + ". Controlla anche nello spam.") : say("Estrazione salvata, ma l'email non è partita. Segnati il nome: lo rivedi qui con la tua email.", true);
   }, field("mail", "La tua email", { type: "email", autocomplete: "email" }, MAIL_ON ? "Ti mandiamo lì il nome estratto. Con la stessa email lo rivedi anche qui." : "Con la stessa email rivedi il nome estratto quando vuoi."), submit("Estrai")), back);
 }
 
@@ -303,7 +320,8 @@ function adminBox() {
   if (game.phase === "setup") return null;
   return h("section", {}, h("h2", {}, "Area organizzatore"), h("p", {}, "Manda questo link a tutti:"), h("p", { class: "small", style: "overflow-wrap:anywhere" }, location.href),
     btn("Copia il link", async () => { try { await navigator.clipboard.writeText(location.href); say("Link copiato."); } catch { throw new Oops("Copialo a mano dal testo qui sopra."); } }),
-    h("div", {}, btn2("Ricomincia l'estrazione da capo", () => store.change(d => { d.phase = "setup"; d.taken = []; for (const p of Object.values(d.players)) p.box = null; }), "ghost")));
+    h("h3", {}, "Aggiungi qualcuno"), h("p", { class: "soft small" }, "Chi organizza non vede chi ha pescato chi: può solo aggiungere persone."), addForm(),
+    h("div", {}, btn2("Ricomincia l'estrazione da capo", () => store.change(d => { d.phase = "setup"; d.round = (d.round || 0) + 1; d.taken = []; for (const p of Object.values(d.players)) { p.box = null; p.esc = null; } }), "ghost")));
 }
 
 async function start() {
