@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Secret Santa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1ea;--card:#fff;--ink:#15372c;--soft:#54695f;--line:#cfd8cf;--red:#ad1f30;--redtint:#f8e7e6;--green:#1f6a4d;--greentint:#e0efe6;--r:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.5 Figtree,system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:28px 18px 72px}
+h1,h2,.target{font-family:"Young Serif",Georgia,serif;font-weight:400;text-wrap:balance}
+h1{font-size:clamp(2rem,9vw,2.8rem);line-height:1.08;margin:0 0 10px}
+h2{font-size:1.35rem;line-height:1.2;margin:0 0 10px}
+p{margin:0 0 12px}
+.soft{color:var(--soft)}
+.small{font-size:.92rem}
+section{background:var(--card);border-radius:var(--r);padding:20px;margin-top:18px}
+.rules{margin:16px 0 0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.rules li{display:flex;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}
+.rules b{flex:0 0 74px;font-weight:700}
+label{display:block;font-weight:600;margin:14px 0 5px}
+input,select{width:100%;font:inherit;color:inherit;padding:12px 13px;border:1.5px solid #8ea197;border-radius:10px;background:#fff;min-height:48px}
+button{font:inherit;font-weight:700;cursor:pointer;min-height:48px;padding:11px 18px;border-radius:10px;border:1.5px solid var(--ink);background:transparent;color:var(--ink)}
+button.main{background:var(--red);border-color:var(--red);color:#fff;width:100%;margin-top:18px}
+button.main:hover{background:#8f1626}
+button.ghost{border-color:transparent;text-decoration:underline;padding-inline:4px;font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #d99a2b;outline-offset:2px}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:9px}
+.names button{text-align:left;overflow-wrap:anywhere;font-weight:600;line-height:1.25}
+.names small{display:block;font-weight:500;opacity:.8}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.row>input{flex:1 1 130px;width:auto;min-width:0}
+.list{list-style:none;margin:10px 0 0;padding:0}
+.list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.list li:last-child{border:0}
+.list button{min-height:44px;padding:6px 12px}
+.pill{font-size:.86rem;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--bg);white-space:nowrap}
+.pill.ok{background:var(--greentint);color:var(--green)}
+.tag{position:relative;background:var(--red);color:#fff;border-radius:14px;padding:52px 22px 28px;margin-top:26px;text-align:center;clip-path:polygon(16% 0,84% 0,100% 44px,100% 100%,0 100%,0 44px);transform-origin:50% 0}
+.tag.new{animation:swing .9s cubic-bezier(.2,.8,.3,1)}
+.tag:before{content:"";position:absolute;top:16px;left:50%;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--bg)}
+.tag p{margin:0}
+.target{font-size:clamp(2.2rem,12vw,3.4rem);line-height:1.1;margin:6px 0 10px;overflow-wrap:anywhere}
+@keyframes swing{0%{transform:rotate(-9deg) translateY(-14px);opacity:0}45%{transform:rotate(4deg)}75%{transform:rotate(-2deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.tag.new{animation:none}}
+.msg{border-radius:10px;padding:11px 14px;margin:14px 0 0;background:var(--greentint);color:var(--green);font-weight:600}
+.msg.err{background:var(--redtint);color:var(--red)}
+.demo{background:#fbeccb;color:#5d4204;padding:9px 18px;text-align:center;font-size:.92rem;font-weight:600}
+</style>
+</head>
+<body>
+<div id="demo"></div>
+<main id="app"><p class="soft">Carico…</p></main>
+<script type="module">
+/* ============ CONFIGURAZIONE ============
+   1. Firebase: incolla qui l'oggetto firebaseConfig del progetto.
+      Finché è vuoto la pagina gira in modalità prova, solo su questo dispositivo.
+   2. EmailJS (invio email): service, template e chiave pubblica.
+   Le regole Firestore da incollare sono in firestore.rules            */
+// Questa chiave è pubblica per natura: l'accesso ai dati lo regolano le regole Firestore.
+const FIREBASE = {
+  apiKey: "AIzaSyAQfJu__z3NpnxLN8BIb4zvg38vcAVbMr4",
+  authDomain: "secret-santa-e5757.firebaseapp.com",
+  projectId: "secret-santa-e5757",
+  messagingSenderId: "300908940146",
+  appId: "1:300908940146:web:099da54d946b76d6f9ebeb"
+};
+const EMAILJS = { service: "", template: "", key: "" };
+const BUDGET = 50;
+/* ======================================== */
+
+const $ = document.getElementById("app");
+const MAIL_ON = !!(EMAILJS.service && EMAILJS.template && EMAILJS.key);
+const eur = n => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(n);
+const rid = (n = 16) => [...crypto.getRandomValues(new Uint8Array(n))].map(b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+const pick = a => a[crypto.getRandomValues(new Uint32Array(1))[0] % a.length];
+class Oops extends Error {}
+
+/* ---------- archivio: Firebase oppure prova locale ---------- */
+async function openStore(gid) {
+  if (FIREBASE) {
+    const v = "https://www.gstatic.com/firebasejs/10.12.0/";
+    const { initializeApp } = await import(v + "firebase-app.js");
+    const F = await import(v + "firebase-firestore.js");
+    const db = F.getFirestore(initializeApp(FIREBASE));
+    const ref = F.doc(db, "games", gid);
+    return {
+      create: d => F.setDoc(ref, d),
+      watch: (cb, err) => F.onSnapshot(ref, s => cb(s.exists() ? s.data() : null), err),
+      change: fn => F.runTransaction(db, async t => {
+        const s = await t.get(ref); if (!s.exists()) throw new Oops("Estrazione non trovata.");
+        const d = structuredClone(s.data()); await fn(d); t.set(ref, d);
+      })
+    };
+  }
+  const k = "santa:" + gid, read = x => JSON.parse(localStorage.getItem(x) || "null");
+  let cbs = []; const ping = () => cbs.forEach(c => c(read(k)));
+  addEventListener("storage", e => e.key === k && ping());
+  return {
+    create: async d => { localStorage.setItem(k, JSON.stringify(d)); ping(); },
+    watch: cb => { cbs.push(cb); cb(read(k)); },
+    change: async fn => { const d = read(k); await fn(d); localStorage.setItem(k, JSON.stringify(d)); ping(); }
+  };
+}
+
+/* ---------- PIN: il nome estratto è cifrato con il PIN di chi estrae ---------- */
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+const unb = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function keyOf(pin, salt) {
+  const m = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: unb(salt), iterations: 200000, hash: "SHA-256" }, m, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)));
+async function lock(key, salt, text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return { salt, iv: b64(iv), data: b64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text))) };
+}
+async function unlock(pin, box) {
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb(box.iv) }, await keyOf(pin, box.salt), unb(box.data))); }
+  catch { throw new Oops("PIN sbagliato. Riprova."); }
+}
+const okPin = p => { if (!/^\d{4,8}$/.test(p)) throw new Oops("Il PIN deve avere da 4 a 8 cifre."); return p; };
+
+/* ---------- estrazione ---------- */
+const allowed = (d, a, b) => a !== b; // tutto casuale: basta non pescare se stessi
+// Esiste un modo di completare gli abbinamenti rimasti?
+function feasible(d, givers, targets) {
+  const owner = {};
+  const tryG = (g, seen) => targets.some(t => {
+    if (seen.has(t) || !allowed(d, g, t)) return false;
+    seen.add(t);
+    if (!(t in owner) || tryG(owner[t], seen)) { owner[t] = g; return true; }
+    return false;
+  });
+  return givers.every(g => tryG(g, new Set()));
+}
+const ids = d => Object.keys(d.players).sort((a, b) => d.players[a].name.localeCompare(d.players[b].name, "it"));
+function drawFor(d, me) {
+  const free = ids(d).filter(i => !d.taken.includes(i));
+  const others = ids(d).filter(i => i !== me && !d.players[i].box);
+  const options = free.filter(t => allowed(d, me, t) && feasible(d, others, free.filter(x => x !== t)));
+  if (!options.length) throw new Oops("Estrazione bloccata: avvisa chi organizza.");
+  return pick(options);
+}
+
+/* ---------- interfaccia ---------- */
+function h(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(9).filter(x => x != null && x !== false));
+  return e;
+}
+const field = (id, label, props = {}, hint) => [h("label", { for: id }, label), h("input", { id, name: id, autocomplete: "off", ...props }), hint && h("p", { class: "soft small", style: "margin:5px 0 0" }, hint)];
+const pinField = (id, label, hint) => field(id, label, { type: "password", inputmode: "numeric", maxlength: 8 }, hint);
+const val = id => (document.getElementById(id)?.value || "").trim();
+const btn = (text, fn, cls = "") => h("button", { type: "button", class: cls, onclick: e => run(fn, e.currentTarget) }, text);
+// Azioni che non si annullano: serve un secondo tocco
+const btn2 = (text, fn, cls = "") => {
+  let armed = false;
+  return h("button", { type: "button", class: cls, onclick: e => {
+    const b = e.currentTarget;
+    if (!armed) { armed = true; b.textContent = "Sicuro? Tocca di nuovo"; setTimeout(() => { armed = false; b.textContent = text; }, 4000); return; }
+    run(fn, b);
+  } }, text);
+};
+let note = null;
+const say = (text, err) => { note = { text, err }; };
+async function run(fn, b) {
+  if (b) b.disabled = true; note = null;
+  try { await fn(); } catch (e) {
+    if (!(e instanceof Oops)) console.error(e);
+    say(e instanceof Oops ? e.message : "Non riuscito. Controlla la connessione e riprova.", true);
+  }
+  render();
+}
+const noteBox = () => note && h("p", { class: "msg" + (note.err ? " err" : ""), role: "status" }, note.text);
+const form = (fn, ...kids) => h("form", { novalidate: true, onsubmit: e => { e.preventDefault(); run(fn, e.submitter); } }, ...kids);
+const submit = t => h("button", { class: "main", type: "submit" }, t);
+
+let gid = (location.hash.match(/g=([a-z0-9]{8,})/) || [])[1];
+let store, game, sel = null, me = null, admin = false, broken = false, lastTag = "";
+const memKey = () => "santa-me:" + gid;
+
+function render() {
+  // conserva quello che si sta scrivendo quando arrivano aggiornamenti dagli altri
+  const keep = {}, act = document.activeElement?.id;
+  $.querySelectorAll("input,select").forEach(i => keep[i.id] = i.value);
+  $.replaceChildren(...view().flat(9).filter(Boolean));
+  // il cartellino si anima solo quando compare
+  const t = $.querySelector(".tag")?.textContent || "";
+  if (t && t !== lastTag) $.querySelector(".tag").classList.add("new");
+  lastTag = t;
+  for (const k in keep) { const i = document.getElementById(k); if (i && !i.value) i.value = keep[k]; }
+  if (act) document.getElementById(act)?.focus({ preventScroll: true });
+}
+
+function view() {
+  if (broken) return [h("h1", {}, "Non riesco a collegarmi"), h("p", {}, "Controlla la connessione e ricarica la pagina.")];
+  if (!gid) return create();
+  if (game === undefined) return [h("p", { class: "soft" }, "Carico…")];
+  if (!game) return [h("h1", {}, "Link non valido"), h("p", {}, "Chiedi a chi organizza di rimandarti il link.")];
+  document.title = game.title;
+  const body = game.phase === "setup" ? setup() : draw();
+  return [head(), noteBox(), body, adminBox()];
+}
+
+const rulesList = () => h("ul", { class: "rules" },
+  h("li", {}, h("b", {}, "Budget"), h("span", {}, `Massimo ${eur(BUDGET)}. Tieni la prova d'acquisto.`)),
+  h("li", {}, h("b", {}, "Voto"), h("span", {}, "Alla cena votiamo tutti insieme il regalo più bello.")),
+  h("li", {}, h("b", {}, "Premio"), h("span", {}, "Chi vince non paga la cena: la offrono gli altri.")));
+const fmtDate = s => s ? new Date(s + "T12:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }) : "";
+const head = () => [h("h1", {}, game.title), game.date && h("p", { class: "soft" }, "Cena e scambio dei regali: " + fmtDate(game.date)), rulesList()];
+
+function create() {
+  return [h("h1", {}, "Secret Santa"), h("p", {}, "Crea l'estrazione, aggiungi i nomi e manda il link agli altri."), rulesList(), noteBox(),
+    h("section", {}, h("h2", {}, "Nuova estrazione"), form(async () => {
+      const pin = okPin(val("apin")), id = rid(), salt = newSalt();
+      const d = { title: val("title") || "Secret Santa", date: val("date"), phase: "setup", players: {}, taken: [], admin: await lock(await keyOf(pin, salt), salt, "ok") };
+      store = await openStore(id); await store.create(d);
+      gid = id; admin = true; sessionStorage.setItem("santa-admin:" + gid, "1");
+      history.replaceState(null, "", "#g=" + gid); start();
+    }, field("title", "Nome", { placeholder: "Secret Santa", maxlength: 50 }), field("date", "Data della cena", { type: "date" }),
+      pinField("apin", "PIN organizzatore", "Da 4 a 8 cifre. Ti serve per gestire l'estrazione: non perderlo."), submit("Crea")))];
+}
+
+function setup() {
+  if (!admin) return h("section", {}, h("h2", {}, "Ci siamo quasi"), h("p", {}, "Chi organizza sta aggiungendo i nomi. Torna tra poco."));
+  const list = ids(game), name = i => game.players[i].name;
+  return [h("section", {}, h("h2", {}, "Chi partecipa"), form(async () => {
+      const names = val("newname").split(/[,;\n]/).map(s => s.trim().slice(0, 40)).filter(Boolean);
+      if (!names.length) throw new Oops("Scrivi un nome.");
+      await store.change(d => { for (const n of names) {
+        if (Object.values(d.players).some(p => p.name.toLowerCase() === n.toLowerCase())) throw new Oops(`"${n}" c'è già. Aggiungi l'iniziale del cognome.`);
+        d.players[rid(8)] = { name: n, box: null };
+      } });
+      document.getElementById("newname").value = "";
+    }, h("label", { for: "newname" }, "Nome"), h("div", { class: "row" }, h("input", { id: "newname", autocomplete: "off" }), h("button", { type: "submit" }, "Aggiungi")), h("p", { class: "soft small", style: "margin:5px 0 0" }, "Puoi scriverne più di uno, separati da virgole. Aggiungi anche te.")),
+    h("ul", { class: "list" }, list.map(i => h("li", {}, name(i), btn("Togli", () => store.change(d => { delete d.players[i]; })))))),
+    btn("Apri l'estrazione", () => store.change(d => {
+      if (ids(d).length < 3) throw new Oops("Servono almeno 3 persone.");
+      d.phase = "draw";
+    }), "main")];
+}
+
+async function enter(id, pin, remember = true) {
+  const target = await unlock(pin, game.players[id].box);
+  me = { id, target, data: game.players[id].box.data }; sel = null;
+  if (remember) localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
+}
+function who(title) {
+  if (!sel) return h("section", {}, h("h2", {}, title), h("div", { class: "names" }, ids(game).map(i => {
+    const p = game.players[i];
+    return h("button", { type: "button", onclick: () => { sel = i; note = null; render(); } }, p.name, h("small", {}, p.box ? "ha già estratto" : "deve estrarre"));
+  })));
+  const p = game.players[sel], back = btn("Non sono " + p.name, () => { sel = null; }, "ghost");
+  if (p.box) return h("section", {}, h("h2", {}, "Ciao " + p.name), form(() => enter(sel, val("pin")), pinField("pin", "Il tuo PIN"), submit("Entra")), back);
+  return h("section", {}, h("h2", {}, "Ciao " + p.name), form(async () => {
+    const id = sel, pin = okPin(val("pin")), mail = val("mail");
+    if (mail ? !/^\S+@\S+\.\S+$/.test(mail) : MAIL_ON) throw new Oops("Controlla l'indirizzo email.");
+    const salt = newSalt(), key = await keyOf(pin, salt); let target, box;
+    await store.change(async d => {
+      if (d.phase !== "draw") throw new Oops("L'estrazione è chiusa.");
+      if (d.players[id].box) throw new Oops(d.players[id].name + " ha già estratto.");
+      target = drawFor(d, id);
+      d.players[id].box = box = await lock(key, salt, target);
+      d.taken = [...d.taken, target].sort();
+    });
+    localStorage.setItem(memKey(), JSON.stringify({ id, pin }));
+    me = { id, target, data: box.data }; sel = null;
+    if (MAIL_ON) {
+      const r = await fetch("https://api.emailjs.com/api/v1.0/email/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ service_id: EMAILJS.service, template_id: EMAILJS.template, user_id: EMAILJS.key,
+        template_params: { to_email: mail, to_name: game.players[id].name, target: game.players[target].name, budget: eur(BUDGET), date: fmtDate(game.date), link: location.href, title: game.title } }) }).catch(() => null);
+      r?.ok ? say("Ti abbiamo mandato il nome a " + mail) : say("Estrazione salvata, ma l'email non è partita. Segnati il nome.", true);
+    }
+  }, MAIL_ON && field("mail", "La tua email", { type: "email", autocomplete: "email" }, "Ti mandiamo il nome estratto. Non la conserviamo."),
+     pinField("pin", "Scegli un PIN", "Da 4 a 8 cifre. Ti serve per rivedere il nome: nessuno può recuperarlo."), submit("Estrai")), back);
+}
+
+function draw() {
+  const all = ids(game), done = all.filter(i => game.players[i].box).length;
+  return [me ? mine() : who("Chi sei?"),
+    h("section", {}, h("h2", {}, done === all.length ? "Hanno estratto tutti" : `Hanno estratto ${done} su ${all.length}`),
+      h("ul", { class: "list" }, all.map(i => { const p = game.players[i]; return h("li", {}, p.name, h("span", { class: "pill" + (p.box ? " ok" : "") }, p.box ? "Ha estratto" : "In attesa")); })))];
+}
+const logout = () => btn("Esci da questo telefono", () => { localStorage.removeItem(memKey()); me = null; }, "ghost");
+function mine() {
+  return [h("div", { class: "tag" }, h("p", {}, game.players[me.id].name + ", fai il regalo a"), h("p", { class: "target" }, game.players[me.target].name), h("p", {}, "Non dirlo a nessuno")), logout()];
+}
+function adminBox() {
+  if (!admin) return h("section", {}, h("details", {}, h("summary", {}, "Area organizzatore"), form(async () => {
+    await unlock(val("adm"), game.admin); admin = true; sessionStorage.setItem("santa-admin:" + gid, "1");
+  }, pinField("adm", "PIN organizzatore"), submit("Entra"))));
+  if (game.phase === "setup") return null;
+  return h("section", {}, h("h2", {}, "Area organizzatore"), h("p", {}, "Manda questo link a tutti:"), h("p", { class: "small", style: "overflow-wrap:anywhere" }, location.href),
+    btn("Copia il link", async () => { try { await navigator.clipboard.writeText(location.href); say("Link copiato."); } catch { throw new Oops("Copialo a mano dal testo qui sopra."); } }),
+    h("div", {}, btn2("Ricomincia l'estrazione da capo", () => store.change(d => { d.phase = "setup"; d.taken = []; for (const p of Object.values(d.players)) p.box = null; }), "ghost")));
+}
+
+async function start() {
+  try {
+    store ||= await openStore(gid);
+    admin = sessionStorage.getItem("santa-admin:" + gid) === "1";
+    let first = true;
+    store.watch(async d => {
+      game = d;
+      // un aggiornamento arrivato in ritardo può non contenere ancora la mia estrazione: esco solo se è stata azzerata o rifatta
+      const mine = d?.players[me?.id]?.box;
+      if (d && me && (d.phase === "setup" || (mine && mine.data !== me.data))) { me = null; localStorage.removeItem(memKey()); }
+      if (d && first) { first = false; const m = JSON.parse(localStorage.getItem(memKey()) || "null"); if (m && d.players[m.id]?.box) await enter(m.id, m.pin).catch(() => localStorage.removeItem(memKey())); }
+      render();
+    }, e => { console.error(e); broken = true; render(); });
+  } catch (e) { console.error(e); broken = true; render(); }
+}
+if (!FIREBASE) document.getElementById("demo").append(h("div", { class: "demo" }, "Modalità prova: i dati restano solo su questo dispositivo"));
+addEventListener("hashchange", () => location.reload());
+gid ? start() : render();
+</script>
+</body>
+</html>
