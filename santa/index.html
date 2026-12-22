@@ -136,7 +136,7 @@ const okMail = m => { m = m.trim().toLowerCase(); if (m.length > 120 || !/^[^\s@
 const okPin = p => { if (!/^\d{4,8}$/.test(p)) throw new Oops("Il PIN deve avere da 4 a 8 cifre."); return p; };
 
 /* ---------- estrazione ---------- */
-const allowed = (d, a, b) => a !== b; // tutto casuale: basta non pescare se stessi
+const allowed = (d, a, b) => a !== b && d.players[a]?.pair !== b; // casuale, ma non se stessi né il proprio partner
 // Esiste un modo di completare gli abbinamenti rimasti?
 function feasible(d, givers, targets) {
   const owner = {};
@@ -247,7 +247,7 @@ function setup() {
   if (!admin) return h("section", {}, h("h2", {}, "Ci siamo quasi"), h("p", {}, "Chi organizza sta aggiungendo i nomi. Torna tra poco."));
   const list = ids(game), name = i => game.players[i].name;
   return [h("section", {}, h("h2", {}, "Chi partecipa"), addForm(),
-    h("ul", { class: "list" }, list.map(i => h("li", {}, name(i), btn("Togli", () => store.change(d => { delete d.players[i]; })))))),
+    h("ul", { class: "list" }, list.map(i => h("li", {}, h("span", {}, name(i), game.players[i].pair && game.players[game.players[i].pair] ? h("small", { class: "soft" }, " · in coppia con " + name(game.players[i].pair)) : null), btn("Togli", () => store.change(d => { const q = d.players[i].pair; if (q && d.players[q]) d.players[q].pair = null; delete d.players[i]; })))))),
     btn("Apri l'estrazione", () => store.change(d => {
       if (ids(d).length < 3) throw new Oops("Servono almeno 3 persone.");
       d.phase = "draw";
@@ -255,16 +255,21 @@ function setup() {
 }
 function addForm() {
   return form(async () => {
-      const names = val("newname").split(/[,;\n]/).map(s => s.trim().slice(0, 40)).filter(Boolean);
-      if (!names.length) throw new Oops("Scrivi un nome.");
+      const groups = val("newname").split(/[,;\n]/).map(g => g.split("+").map(s => s.trim().slice(0, 40)).filter(Boolean)).filter(g => g.length);
+      if (!groups.length) throw new Oops("Scrivi un nome.");
+      if (groups.some(g => g.length > 2)) throw new Oops("Una coppia è fatta di due nomi: scrivila così, Anna + Luca.");
       await store.change(d => {
         if (d.phase === "draw" && ids(d).every(i => d.players[i].box)) throw new Oops("Hanno già estratto tutti: non si può più aggiungere nessuno.");
-        for (const n of names) {
-        if (Object.values(d.players).some(p => p.name.toLowerCase() === n.toLowerCase())) throw new Oops(`"${n}" c'è già. Aggiungi l'iniziale del cognome.`);
-        d.players[rid(8)] = { name: n, box: null };
-      } });
+        for (const g of groups) {
+          const made = g.map(n => {
+            if (Object.values(d.players).some(p => p.name.toLowerCase() === n.toLowerCase())) throw new Oops(`"${n}" c'è già. Aggiungi l'iniziale del cognome.`);
+            const id = rid(8); d.players[id] = { name: n, box: null, pair: null }; return id;
+          });
+          if (made.length === 2) { d.players[made[0]].pair = made[1]; d.players[made[1]].pair = made[0]; }
+        }
+      });
       document.getElementById("newname").value = "";
-    }, h("label", { for: "newname" }, "Nome"), h("div", { class: "row" }, h("input", { id: "newname", autocomplete: "off" }), h("button", { type: "submit" }, "Aggiungi")), h("p", { class: "soft small", style: "margin:5px 0 0" }, "Puoi scriverne più di uno, separati da virgole. Aggiungi anche te."));
+    }, h("label", { for: "newname" }, "Nome"), h("div", { class: "row" }, h("input", { id: "newname", autocomplete: "off" }), h("button", { type: "submit" }, "Aggiungi")), h("p", { class: "soft small", style: "margin:5px 0 0" }, "Separa i nomi con una virgola. Le coppie scrivile con il +, per esempio Anna + Luca: non si pescheranno a vicenda."));
 }
 
 async function enter(id, pin, remember = true) {
